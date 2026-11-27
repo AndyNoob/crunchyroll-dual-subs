@@ -28,7 +28,7 @@ console.log("[dual-sub] background loaded");
 // content/popup –– background messaging
 browser.runtime.onMessage.addListener(async (msg: any, sender: Runtime.MessageSender) => {
   const tab = sender.tab;
-  const isPopup = tab == null || tab?.url?.includes("chrome-extension://");
+  const isPopup = tab == null || tab?.url?.includes("-extension://");
   console.log("incoming message from", tab?.url, msg);
   if (isPopup) return await receivePopupMsg(msg);
   else return await receiveContentMsg(msg, sender);
@@ -59,7 +59,11 @@ browser.runtime.onConnect.addListener((port) => {
   }
 });
 browser.action.onClicked.addListener(async (tab) => {
-  await openSidebar(tab);
+  if (/(android)/i.test(navigator.userAgent)) {
+    await browser.tabs.create({
+      url: browser.runtime.getURL(`static/popup.html?originalTab=${tab.id}`)
+    });
+  } else await openSidebar(tab);
 });
 
 async function openSidebar(tab: Tabs.Tab) {

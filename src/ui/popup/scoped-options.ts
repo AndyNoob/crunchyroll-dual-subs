@@ -8,9 +8,6 @@ import {sleep} from "../../utils";
 
 const lastScopeKey = "cr-dual-sub-last-scope";
 
-// GPT-5.3/5.5 might be goated
-// rah but it sucks at commenting what the hell is going on here
-
 const profileDisplay = document.querySelector("#profile-select") as HTMLSelectElement;
 const scopeSelect = document.querySelector("#scope-select") as HTMLFieldSetElement;
 const subtitleSelect = document.querySelector("#subtitle-select") as HTMLSelectElement;
@@ -37,17 +34,6 @@ export type ScopedPreferenceRequest = {
   seasonGuid: string | undefined;
   episodeGuid: string | undefined;
 };
-
-/*function formatLocale(locale: string) {
-  try {
-    return new Intl.DisplayNames(
-      ["en"],
-      { type: "language" }
-    ).of(locale) ?? locale;
-  } catch {
-    return locale;
-  }
-}*/
 
 export let manifest: SubtitleManifest | null = null;
 export let tabId: number | null;
@@ -591,6 +577,9 @@ export function showStreamLimitNotice(blockedUntil: number) {
   cooldownTimer = window.setInterval(render, 1000);
 }
 
+const params = new URLSearchParams(document.location.search);
+const originalTab = Number(params.get("originalTab"));
+
 async function init(force = false) {
   const status = await send<{ blockedUntil: number }>({
     type: "GET_PLAYBACK_BLOCK_STATUS"
@@ -601,18 +590,20 @@ async function init(force = false) {
     return;
   }
 
-  const [currentTab] = await browser.tabs.query({currentWindow: true, active: true});
-  if (!currentTab || !currentTab!.url?.includes("/watch/")) {
-    setLoading(true);
-    loadingState.textContent = "Open this on a Crunchyroll episode page.";
-    tabId = null;
-    context = null;
-    manifest = null;
-    return;
+  if (isNaN(originalTab)) {
+    const [currentTab] = await browser.tabs.query({currentWindow: true, active: true});
+    if (!currentTab || !currentTab!.url?.includes("/watch/")) {
+      setLoading(true);
+      loadingState.textContent = "Open this on a Crunchyroll episode page.";
+      tabId = null;
+      context = null;
+      manifest = null;
+      return;
+    }
   }
 
   try {
-    tabId = await getActiveCrunchyrollTabId();
+    tabId = isNaN(originalTab) ? await getActiveCrunchyrollTabId() : originalTab;
     console.log(`[dual sub popup] active tab id is ${tabId}`);
 
     const oldContext = context || null;
@@ -661,7 +652,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 browser.tabs.onActivated.addListener(() => {
-  init().then()
+  if (!originalTab) init().then()
 }); // switched tabs
 browser.tabs.onUpdated.addListener((_, info, tab) => {
   if (info.url
@@ -672,7 +663,7 @@ browser.tabs.onUpdated.addListener((_, info, tab) => {
 });
 browser.runtime.onMessage.addListener((msg: any, _: any) => {
   if (msg?.type === "REFRESH_POPUP") {
-    return handleRefresh();
+    return init(true);
   }
   if (msg?.type === "UPDATE_MOVING") {
     return saveScopedPreference({
@@ -683,9 +674,5 @@ browser.runtime.onMessage.addListener((msg: any, _: any) => {
 browser.runtime.connect({name: "sidebar-channel"});
 
 setLoading(true);
-
-async function handleRefresh() {
-  await init(true);
-}
 
 const FONT_API_KEY = "AIzaSyD8ER9NwPVq_gfBtkOYXgMxVvfO-QtR1Q0";
