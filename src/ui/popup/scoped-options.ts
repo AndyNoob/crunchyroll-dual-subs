@@ -578,7 +578,7 @@ export function showStreamLimitNotice(blockedUntil: number) {
 }
 
 const params = new URLSearchParams(document.location.search);
-const originalTab = Number(params.get("originalTab"));
+const originalTab = params.has("originalTab") ? Number(params.get("originalTab")) : null;
 
 async function init(force = false) {
   const status = await send<{ blockedUntil: number }>({
@@ -590,7 +590,7 @@ async function init(force = false) {
     return;
   }
 
-  if (isNaN(originalTab)) {
+  if (originalTab == null || isNaN(originalTab)) {
     const [currentTab] = await browser.tabs.query({currentWindow: true, active: true});
     if (!currentTab || !currentTab!.url?.includes("/watch/")) {
       setLoading(true);
@@ -603,7 +603,7 @@ async function init(force = false) {
   }
 
   try {
-    tabId = isNaN(originalTab) ? await getActiveCrunchyrollTabId() : originalTab;
+    tabId = originalTab == null || isNaN(originalTab) ? await getActiveCrunchyrollTabId() : originalTab;
     console.log(`[dual sub popup] active tab id is ${tabId}`);
 
     const oldContext = context || null;
