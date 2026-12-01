@@ -1,6 +1,6 @@
 import {overlayCanvasContainer, overlayText, overlayTextMoving} from "./overlay";
 import {sleep} from "../utils";
-import {grabPreference, log, type Tracks} from "../content";
+import {currentPlayback, grabPreference, log, type Tracks} from "../content";
 import type {Preference, SubMask} from "../data/preferences";
 import ASS from "assjs";
 import {parse} from "@plussub/srt-vtt-parser";
@@ -104,6 +104,7 @@ export async function beginRender(tracks: Tracks) {
 }
 
 export async function updateOffsetsAndFont(pref: Preference) {
+  const stitchedOffset = findStitchOffset();
   if (isCroptix) {
     const offset = ((pref.subLanguage === "none" || pref.doCc ? pref.primaryOffsetMs : pref.secondaryOffsetMs) ?? 0) / 1000;
     if (await askMainWorld<boolean>("SET_CROPTIX_OFFSET", {offset: -offset})) { // croptix is inverted (shrug)
@@ -111,15 +112,16 @@ export async function updateOffsetsAndFont(pref: Preference) {
     } else {
       console.error("[dual-subs] could not change offset of croptix even though it was found");
     }
-  } else if (assRender) {
-    assRender.delay = ((pref.subLanguage === "none" || pref.doCc ? pref.primaryOffsetMs : pref.secondaryOffsetMs) ?? 0) / 1000;
+  }
+  if (assRender) {
+    assRender.delay = ((pref.subLanguage === "none" || pref.doCc ? pref.primaryOffsetMs : pref.secondaryOffsetMs) ?? 0) / 1000 + stitchedOffset;
     log(`changed offset of ASSJS to ${assRender.delay}sec`);
     assRender.hide();
     await sleep(50);
     assRender.show();
   }
   if (vttRender) {
-    vttRender.setOffsetMs((pref.doCc ? pref.secondaryOffsetMs : pref.primaryOffsetMs) ?? 0);
+    vttRender.setOffsetMs(((pref.doCc ? pref.secondaryOffsetMs : pref.primaryOffsetMs) ?? 0) - stitchedOffset * 1000);
     log(`changed offset of VTT rendering to ${vttRender.getOffsetMs() / 1000}sec`);
   }
   setFont(pref.fontProperty, pref.fontSize, pref.backgroundOpacity, pref.verticalShift);
@@ -315,8 +317,17 @@ export async function shouldSkip() {
   return false;
 }
 
+function findStitchOffset(): number {
+  if (!(currentPlayback && currentPlayback["stitchedElements"])) return 0;
+  const elements: [{start: number, end: number, type: string}] = currentPlayback["stitchedElements"];
+  for (let element of elements) {
+    if (element.type === "main") return element.start;
+  }
+  return 0;
+}
+
 class VTTRender {
-  private track: Cue[];
+  private readonly track: Cue[];
   private render: number | null = null;
   private offsetMs: number = 0;
 

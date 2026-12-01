@@ -44,7 +44,7 @@ let tracks: Tracks | null = null;
 let lastInit: string | null = null;
 let rawProfiles: RawProfile[] = [];
 let currentManifest: any | null = null;
-let currentPlayback: any | null = null;
+export let currentPlayback: any | null = null;
 export let preference: Preference | null = null;
 
 addListeners();
