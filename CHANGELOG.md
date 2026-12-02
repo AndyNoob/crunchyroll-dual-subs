@@ -1,3 +1,13 @@
+> Latest commit: bba81a3
+
+# 0.16.0
+
+- Fix masking for croptix by using an actual svg mask (AndyNoob)
+- Automatic stitch offset detection (#15) (AndyNoob)
+- Fix changelog for 0.15.0 (AndyNoob)
+
+
+
 > Latest commit: 76f82fa
 
 # 0.15.0
