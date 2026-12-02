@@ -1,4 +1,4 @@
-import {overlayCanvasContainer, overlayText, overlayTextMoving} from "./overlay";
+import {overlayCanvasContainer, overlayRoot, overlayText, overlayTextMoving} from "./overlay";
 import {sleep} from "../utils";
 import {currentPlayback, grabPreference, log, type Tracks} from "../content";
 import type {Preference, SubMask} from "../data/preferences";
@@ -18,6 +18,8 @@ let assMutateObs: MutationObserver | null;
 export let croptixCanvas: HTMLCanvasElement | null = null;
 let vttRender: VTTRender | null = null;
 let fontFamily = "";
+
+let svgMask: SVGElement;
 
 export function setFont(str?: string, size?: number, opacity?: number, verticalShift?: number) {
   if (!document.head.dataset.addedFonts) {
@@ -106,7 +108,7 @@ export async function beginRender(tracks: Tracks) {
 export async function updateOffsetsAndFont(pref: Preference) {
   const stitchedOffset = findStitchOffset();
   if (isCroptix) {
-    const offset = ((pref.subLanguage === "none" || pref.doCc ? pref.primaryOffsetMs : pref.secondaryOffsetMs) ?? 0) / 1000;
+    const offset = ((pref.subLanguage === "none" || pref.doCc ? pref.primaryOffsetMs : pref.secondaryOffsetMs) ?? 0) / 1000 + stitchedOffset;
     if (await askMainWorld<boolean>("SET_CROPTIX_OFFSET", {offset: -offset})) { // croptix is inverted (shrug)
       log(`changed offset of croptix to ${offset}sec`);
     } else {
@@ -177,16 +179,26 @@ export async function updateEraser(subMask?: SubMask) {
     log("no mask, not updating eraser");
     return;
   }
+  if (!svgMask) {
+    if (!overlayRoot) return;
+    // <svg width="0" height="0" style="position: absolute;">
+    svgMask = overlayRoot.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg")) as SVGElement;
+    svgMask.setAttribute("width", "0");
+    svgMask.setAttribute("height", "0");
+    svgMask.style.position = "absolute";
+    svgMask.innerHTML = htmlPathFor(mask);
+    log("created subtitle mask", svgMask);
+  }
   if (isCroptix) {
     // make sure we have the latest version :)
     croptixCanvas = null;
     const to = setInterval(() => {
       if (croptixCanvas == null)
         croptixCanvas = document.querySelector(".libassjs-canvas") || null;
-      if (croptixCanvas == null || croptixCanvas.parentElement == null) return;
+      if (croptixCanvas == null) return;
       clearInterval(to);
-      croptixCanvas.parentElement.style.clipPath = pathFor(mask, croptixCanvas.offsetWidth, croptixCanvas.offsetHeight);
-      log("croptix eraser updated", croptixCanvas.parentElement.style.clipPath);
+      croptixCanvas.style.mask = "url(#subtitle-mask)";
+      log("croptix eraser updated", croptixCanvas, svgMask);
     }, 1000);
   }
   if (assRender) {
@@ -195,30 +207,30 @@ export async function updateEraser(subMask?: SubMask) {
       if (!box) return;
       if (!box.querySelector(".ASS-box")) return;
       clearInterval(to);
-      box.style.clipPath = pathFor(mask, box.offsetWidth, box.offsetHeight);
+      box.style.mask = "url(#subtitle-mask)";
       log("ASS eraser updated", box.style.clipPath);
     }, 1000);
   }
 }
 
-function pathFor(mask: SubMask, width: number, height: number) {
-  const outer = `M0 0 H${width} V${height} H0 Z`;
-  const inner = mask.rects
-    .map((r) => {
-      const rect = {...r};
-      // to pixels
-      rect.x *= width;
-      rect.y *= height;
-      rect.width *= width;
-      rect.height *= height;
-
-      // uncenter
-      rect.x -= rect.width / 2;
-      rect.y -= rect.height / 2;
-      return `M${rect.x} ${rect.y} H${rect.x + rect.width} V${rect.y + rect.height} H${rect.x} Z`;
-    })
-    .join(" ");
-  return `path(evenodd, "${outer} ${inner}")`;
+function htmlPathFor(mask: SubMask): string {
+  let cutout: string[] | string;
+  if (mask.rects) {
+    cutout = mask.rects
+      .map(r => `<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="black" />`)
+      .join("\n");
+  } else {
+    cutout = "";
+  }
+  return `<defs>
+    <mask id="subtitle-mask" maskContentUnits="objectBoundingBox">
+      <!-- White background = everything visible -->
+      <rect x="0" y="0" width="1" height="1" fill="white" />
+      
+      <!-- Black rects = cutouts (can overlap freely!) -->
+      ${cutout}
+    </mask>
+  </defs>`;
 }
 
 function assSpecPatch(str: string): string {
