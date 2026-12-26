@@ -108,7 +108,7 @@ export async function beginRender(tracks: Tracks) {
 export async function updateOffsetsAndFont(pref: Preference) {
   const stitchedOffset = findStitchOffset();
   if (isCroptix) {
-    const offset = ((pref.subLanguage === "none" || pref.doCc ? pref.primaryOffsetMs : pref.secondaryOffsetMs) ?? 0) / 1000 + stitchedOffset;
+    const offset = ((pref.subLanguage === "none" || pref.doCc ? pref.primaryOffsetMs : pref.secondaryOffsetMs) ?? 0) / 1000 // + stitchedOffset;
     if (await askMainWorld<boolean>("SET_CROPTIX_OFFSET", {offset: -offset})) { // croptix is inverted (shrug)
       log(`changed offset of croptix to ${offset}sec`);
     } else {
@@ -330,6 +330,7 @@ export async function shouldSkip() {
 }
 
 function findStitchOffset(): number {
+  if (isCroptix) return 0;
   if (!(currentPlayback && currentPlayback["stitchedElements"])) return 0;
   const elements: [{start: number, end: number, type: string}] = currentPlayback["stitchedElements"];
   for (let element of elements) {
