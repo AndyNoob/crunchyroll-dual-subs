@@ -1,3 +1,12 @@
+> Latest commit: 2f3f4d2
+
+# 0.16.1
+
+- Remove stitched offset application on croptix (AndyNoob)
+- Remove height limit on dev note details of sidebar (AndyNoob)
+
+
+
 > Latest commit: bba81a3
 
 # 0.16.0
