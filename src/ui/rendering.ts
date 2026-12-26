@@ -1,4 +1,4 @@
-import {overlayCanvasContainer, overlayRoot, overlayText, overlayTextMoving} from "./overlay";
+import {overlayCanvasContainer, overlayText, overlayTextMoving} from "./overlay";
 import {sleep} from "../utils";
 import {currentPlayback, grabPreference, log, type Tracks} from "../content";
 import type {Preference, SubMask} from "../data/preferences";
@@ -18,8 +18,6 @@ let assMutateObs: MutationObserver | null;
 export let croptixCanvas: HTMLCanvasElement | null = null;
 let vttRender: VTTRender | null = null;
 let fontFamily = "";
-
-let svgMask: SVGElement;
 
 export function setFont(str?: string, size?: number, opacity?: number, verticalShift?: number) {
   if (!document.head.dataset.addedFonts) {
@@ -179,16 +177,6 @@ export async function updateEraser(subMask?: SubMask) {
     log("no mask, not updating eraser");
     return;
   }
-  if (!svgMask) {
-    if (!overlayRoot) return;
-    // <svg width="0" height="0" style="position: absolute;">
-    svgMask = overlayRoot.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "svg")) as SVGElement;
-    svgMask.setAttribute("width", "0");
-    svgMask.setAttribute("height", "0");
-    svgMask.style.position = "absolute";
-    svgMask.innerHTML = htmlPathFor(mask);
-    log("created subtitle mask", svgMask);
-  }
   if (isCroptix) {
     // make sure we have the latest version :)
     croptixCanvas = null;
@@ -197,8 +185,10 @@ export async function updateEraser(subMask?: SubMask) {
         croptixCanvas = document.querySelector(".libassjs-canvas") || null;
       if (croptixCanvas == null) return;
       clearInterval(to);
-      croptixCanvas.style.mask = "url(#subtitle-mask)";
-      log("croptix eraser updated", croptixCanvas, svgMask);
+      croptixCanvas.style.maskImage = `url('${htmlPathFor(mask)}')`;
+      croptixCanvas.style.maskMode = "luminance"
+      croptixCanvas.style.maskSize = "100% 100%"
+      log("croptix eraser updated", croptixCanvas);
     }, 1000);
   }
   if (assRender) {
@@ -217,20 +207,12 @@ function htmlPathFor(mask: SubMask): string {
   let cutout: string[] | string;
   if (mask.rects) {
     cutout = mask.rects
-      .map(r => `<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" fill="black" />`)
-      .join("\n");
+      .map(r => `<rect x="${r.x - (r.width / 2)}" y="${r.y - r.height / 2}" width="${r.width}" height="${r.height}" fill="black" />`)
+      .join("");
   } else {
     cutout = "";
   }
-  return `<defs>
-    <mask id="subtitle-mask" maskContentUnits="objectBoundingBox">
-      <!-- White background = everything visible -->
-      <rect x="0" y="0" width="1" height="1" fill="white" />
-      
-      <!-- Black rects = cutouts (can overlap freely!) -->
-      ${cutout}
-    </mask>
-  </defs>`;
+  return `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1" preserveAspectRatio="none"><rect x="0" y="0" width="1" height="1" fill="white"/>${cutout}</svg>`;
 }
 
 function assSpecPatch(str: string): string {
